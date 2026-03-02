@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>龙岗区医疗机构地图</title>
+<!--
+  ============================================
+  使用说明：
+  1. 前往 https://console.amap.com 注册高德开放平台账号
+  2. 创建应用 → 添加 Key（服务平台选"Web端(JS API)"）
+  3. 将下方 YOUR_KEY 替换为你的 Key
+  4. 将下方 YOUR_SECURITY_CODE 替换为你的安全密钥(jscode)
+  5. 用浏览器打开本文件即可
+  ============================================
+-->
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --sidebar-bg: #0a0f1e;
+    --sidebar-surface: rgba(255,255,255,0.04);
+    --sidebar-border: rgba(255,255,255,0.08);
+    --sidebar-hover: rgba(255,255,255,0.08);
+    --text-primary: #e8edf5;
+    --text-secondary: #8896b0;
+    --text-muted: #4a5568;
+    --accent: #4facfe;
+    --accent-glow: rgba(79,172,254,0.15);
+    --color-hospital: #f87171;
+    --color-center: #60a5fa;
+    --color-station: #34d399;
+    --color-clinic: #fbbf24;
+    --color-tcm: #a78bfa;
+    --color-nursing: #22d3ee;
+    --color-dental: #f472b6;
+    --color-other: #94a3b8;
+    --font-cn: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", "Fira Code", monospace;
+  }
+
+  body {
+    font-family: var(--font-cn);
+    background: #000;
+    color: var(--text-primary);
+    overflow: hidden;
+    height: 100vh;
+  }
+
+  /* ===== Layout ===== */
+  .app {
+    display: flex;
+    height: 100vh;
+  }
+
+  .sidebar {
+    width: 380px;
+    min-width: 380px;
+    background: var(--sidebar-bg);
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid var(--sidebar-border);
+    position: relative;
+    z-index: 10;
+  }
+
+  .sidebar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+  }
+
+  .map-container {
+    flex: 1;
+    position: relative;
+  }
+
+  #map {
+    width: 100%;
+    height: 100%;
+  }
+
+  /* ===== Header ===== */
+  .sidebar-header {
+    padding: 24px 24px 16px;
+    border-bottom: 1px solid var(--sidebar-border);
+    position: relative;
+  }
+
+  .sidebar-header h1 {
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, #fff 0%, #4facfe 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .sidebar-header .subtitle {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    font-family: var(--font-mono);
+  }
+
+  /* ===== Stats ===== */
+  .stats-row {
+    display: flex;
+    gap: 8px;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--sidebar-border);
+  }
+
+  .stat-card {
+    flex: 1;
+    background: var(--sidebar-surface);
+    border: 1px solid var(--sidebar-border);
+    border-radius: 10px;
+    padding: 12px;
+    text-align: center;
+    transition: all 0.2s;
+  }
+
+  .stat-card:hover {
+    border-color: var(--accent);
+    background: var(--accent-glow);
+  }
+
+  .stat-number {
+    font-family: var(--font-mono);
+    font-size: 22px;
+    font-weight: 500;
+    color: var(--accent);
+  }
+
+  .stat-label {
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 2px;
+  }
+
+  /* ===== Search ===== */
+  .search-box {
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--sidebar-border);
+  }
+
+  .search-input {
+    width: 100%;
+    background: var(--sidebar-surface);
+    border: 1px solid var(--sidebar-border);
+    border-radius: 8px;
+    padding: 10px 14px 10px 36px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-family: var(--font-cn);
+    outline: none;
+    transition: border-color 0.2s;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='%234a5568' viewBox='0 0 24 24'%3E%3Cpath d='M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z' stroke='%234a5568' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: 12px center;
+  }
+
+  .search-input::placeholder { color: var(--text-muted); }
+  .search-input:focus { border-color: var(--accent); }
+
+  /* ===== Filters ===== */
+  .filter-section {
+    padding: 12px 24px;
+    border-bottom: 1px solid var(--sidebar-border);
+  }
+
+  .filter-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .filter-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    border: 1px solid var(--sidebar-border);
+    background: var(--sidebar-surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.2s;
+    user-select: none;
+  }
+
+  .filter-chip:hover {
+    border-color: var(--text-muted);
+  }
+
+  .filter-chip.active {
+    border-color: var(--chip-color, var(--accent));
+    background: color-mix(in srgb, var(--chip-color, var(--accent)) 15%, transparent);
+    color: var(--text-primary);
+  }
+
+  .chip-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--chip-color, var(--accent));
+  }
+
+  .chip-count {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    opacity: 0.7;
+  }
+
+  /* ===== Hospital List ===== */
+  .list-section {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 0;
+  }
+
+  .list-section::-webkit-scrollbar { width: 4px; }
+  .list-section::-webkit-scrollbar-track { background: transparent; }
+  .list-section::-webkit-scrollbar-thumb {
+    background: var(--sidebar-border);
+    border-radius: 2px;
+  }
+
+  .list-item {
+    padding: 10px 24px;
+    cursor: pointer;
+    transition: all 0.15s;
+    border-left: 3px solid transparent;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .list-item:hover {
+    background: var(--sidebar-hover);
+  }
+
+  .list-item.active {
+    background: var(--accent-glow);
+    border-left-color: var(--accent);
+  }
+
+  .list-item.not-found {
+    opacity: 0.35;
+  }
+
+  .list-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-top: 4px;
+    flex-shrink: 0;
+  }
+
+  .list-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .list-name {
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .list-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    margin-top: 2px;
+  }
+
+  .list-empty {
+    text-align: center;
+    padding: 40px 24px;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  /* ===== Map Info Window ===== */
+  .info-card-wrapper {
+    position: relative;
+    filter: drop-shadow(0 8px 24px rgba(0,0,0,0.6));
+  }
+
+  .info-card {
+    background: #1a2235;
+    border: 1px solid rgba(79,172,254,0.25);
+    border-radius: 12px;
+    padding: 18px 20px;
+    min-width: 300px;
+    max-width: 380px;
+    position: relative;
+  }
+
+  .info-card::after {
+    content: '';
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 0;
+    height: 0;
+    border-left: 8px solid transparent;
+    border-right: 8px solid transparent;
+    border-top: 8px solid #1a2235;
+  }
+
+  .info-card .info-close {
+    position: absolute;
+    top: 10px;
+    right: 12px;
+    width: 24px;
+    height: 24px;
+    border: none;
+    background: rgba(255,255,255,0.08);
+    border-radius: 6px;
+    color: #8896b0;
+    font-size: 16px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+    line-height: 1;
+  }
+
+  .info-card .info-close:hover {
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+  }
+
+  .info-card h3 {
+    font-size: 15px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    color: #f1f5f9;
+    line-height: 1.5;
+    padding-right: 28px;
+  }
+
+  .info-card .info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 13px;
+    padding: 5px 0;
+    color: #8896b0;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+  }
+
+  .info-card .info-row:last-of-type {
+    border-bottom: none;
+  }
+
+  .info-card .info-row span:last-child {
+    font-weight: 500;
+    color: #e2e8f0;
+  }
+
+  .info-card .type-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    margin-top: 12px;
+  }
+
+  /* ===== Custom Marker ===== */
+  .custom-marker {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid #fff;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.35);
+    transition: transform 0.2s;
+    cursor: pointer;
+  }
+
+  .custom-marker:hover {
+    transform: scale(1.4);
+  }
+
+  .custom-marker.large {
+    width: 20px;
+    height: 20px;
+    border-width: 3px;
+  }
+
+  /* ===== Loading Overlay ===== */
+  .loading-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,15,30,0.92);
+    backdrop-filter: blur(12px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    transition: opacity 0.5s;
+  }
+
+  .loading-overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .loading-icon {
+    width: 48px;
+    height: 48px;
+    border: 3px solid var(--sidebar-border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin-bottom: 24px;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .loading-text {
+    font-size: 15px;
+    font-weight: 500;
+    margin-bottom: 8px;
+  }
+
+  .loading-sub {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-family: var(--font-mono);
+    max-width: 320px;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .loading-progress {
+    width: 240px;
+    height: 3px;
+    background: var(--sidebar-border);
+    border-radius: 2px;
+    margin-top: 16px;
+    overflow: hidden;
+  }
+
+  .loading-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), #00f2fe);
+    border-radius: 2px;
+    transition: width 0.3s;
+    width: 0%;
+  }
+
+  /* ===== Setup Modal ===== */
+  .setup-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,15,30,0.95);
+    backdrop-filter: blur(16px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 2000;
+  }
+
+  .setup-modal.hidden { display: none; }
+
+  .setup-card {
+    background: #111827;
+    border: 1px solid var(--sidebar-border);
+    border-radius: 16px;
+    padding: 40px;
+    max-width: 520px;
+    width: 90%;
+  }
+
+  .setup-card h2 {
+    font-size: 22px;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, #fff, var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .setup-card p {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.7;
+    margin-bottom: 20px;
+  }
+
+  .setup-card ol {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 2;
+    padding-left: 20px;
+    margin-bottom: 24px;
+  }
+
+  .setup-card a {
+    color: var(--accent);
+    text-decoration: none;
+  }
+
+  .setup-card a:hover { text-decoration: underline; }
+
+  .setup-field {
+    margin-bottom: 16px;
+  }
+
+  .setup-field label {
+    display: block;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    font-family: var(--font-mono);
+  }
+
+  .setup-field input {
+    width: 100%;
+    background: var(--sidebar-surface);
+    border: 1px solid var(--sidebar-border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    color: var(--text-primary);
+    font-size: 13px;
+    font-family: var(--font-mono);
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .setup-field input:focus { border-color: var(--accent); }
+
+  .setup-btn {
+    width: 100%;
+    padding: 12px;
+    border: none;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #4facfe, #00f2fe);
+    color: #0a0f1e;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s;
+    font-family: var(--font-cn);
+  }
+
+  .setup-btn:hover { opacity: 0.9; }
+  .setup-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* ===== Map legend ===== */
+  .map-legend {
+    position: absolute;
+    bottom: 24px;
+    right: 24px;
+    background: rgba(10,15,30,0.88);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--sidebar-border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    z-index: 5;
+    font-size: 12px;
+  }
+
+  .map-legend h4 {
+    font-size: 11px;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 8px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+    color: var(--text-secondary);
+  }
+
+  .legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.6);
+  }
+
+  /* ===== Responsive ===== */
+  @media (max-width: 768px) {
+    .sidebar { width: 100%; min-width: 100%; height: 45vh; }
+    .app { flex-direction: column-reverse; }
+    .map-container { height: 55vh; }
+  }
+
+  /* ===== Animations ===== */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .list-item {
+    animation: fadeIn 0.3s ease both;
+  }
+</style>
+</head>
+<body>
+
+<!-- Setup Modal -->
+<div class="setup-modal" id="setupModal">
+  <div class="setup-card">
+    <h2>配置地图 API</h2>
+    <p>本应用使用高德地图 JS API 来定位和展示医疗机构。你需要一个免费的 API Key。</p>
+    <ol>
+      <li>前往 <a href="https://console.amap.com" target="_blank">高德开放平台</a> 注册并登录</li>
+      <li>进入「应用管理」→ 创建新应用</li>
+      <li>添加 Key，服务平台选择「Web端(JS API)」</li>
+      <li>复制 Key 和安全密钥填入下方</li>
+    </ol>
+    <div class="setup-field">
+      <label>JS API KEY</label>
+      <input type="text" id="inputKey" placeholder="例如：a1b2c3d4e5f6g7h8i9j0...">
+    </div>
+    <div class="setup-field">
+      <label>安全密钥 (JSCODE)</label>
+      <input type="text" id="inputSecret" placeholder="例如：x9y8z7w6v5u4t3s2r1q0...">
+    </div>
+    <button class="setup-btn" id="setupBtn" onclick="startApp()">开始使用</button>
+  </div>
+</div>
+
+<!-- Loading Overlay -->
+<div class="loading-overlay hidden" id="loadingOverlay">
+  <div class="loading-icon"></div>
+  <div class="loading-text" id="loadingText">正在定位医疗机构...</div>
+  <div class="loading-sub" id="loadingSub"></div>
+  <div class="loading-progress"><div class="loading-bar" id="loadingBar"></div></div>
+</div>
+
+<!-- Main App -->
+<div class="app">
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <h1>龙岗区医疗机构分布</h1>
+      <div class="subtitle">LONGGANG DISTRICT · SHENZHEN</div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card">
+        <div class="stat-number" id="statTotal">196</div>
+        <div class="stat-label">机构总数</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-number" id="statLocated">0</div>
+        <div class="stat-label">已定位</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-number" id="statTypes">0</div>
+        <div class="stat-label">机构类型</div>
+      </div>
+    </div>
+
+    <div class="search-box">
+      <input type="text" class="search-input" id="searchInput" placeholder="搜索机构名称或编号...">
+    </div>
+
+    <div class="filter-section">
+      <div class="filter-chips" id="filterChips"></div>
+    </div>
+
+    <div class="list-section" id="listSection"></div>
+  </aside>
+
+  <div class="map-container">
+    <div id="map"></div>
+    <div class="map-legend">
+      <h4>图例</h4>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--color-hospital)"></div>综合医院</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--color-center)"></div>社区卫生服务中心</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--color-station)"></div>社区卫生服务站</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--color-clinic)"></div>门诊部</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--color-tcm)"></div>中医</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--color-other)"></div>其他</div>
+    </div>
+  </div>
+</div>
+
+<script src="https://webapi.amap.com/loader.js"></script>
+<script>
+// ===== Hospital Data =====
+const hospitals = [
+  {id:1,name:"深圳市龙岗区人民医院紫薇社区健康服务中心",code:"H44030702139",level:"未定级",type:"社区卫生服务中心"},
+  {id:2,name:"深圳市龙岗区第三人民医院红棉社区健康服务站",code:"H44030702031",level:"未定级",type:"社区卫生服务站"},
+  {id:3,name:"深圳华侨医院平湖社区健康服务站",code:"H44030702492",level:"未定级",type:"社区卫生服务站"},
+  {id:4,name:"深圳市龙岗区第五人民医院中环阳光星苑社区健康服务站",code:"H44030703994",level:"未定级",type:"社区卫生服务站"},
+  {id:5,name:"深圳市龙岗区慢性病防治院中心城门诊部",code:"H44030702879",level:"未定级",type:"综合门诊部"},
+  {id:6,name:"深圳市龙岗区第三人民医院大康社区健康服务中心",code:"H44030702037",level:"未定级",type:"社区卫生服务中心"},
+  {id:7,name:"深圳市龙岗区第二人民医院下水径社区健康服务中心",code:"H44030702128",level:"未定级",type:"社区卫生服务中心"},
+  {id:8,name:"深圳市龙岗区第二人民医院中海信社区健康服务站",code:"H44030702051",level:"未定级",type:"社区卫生服务站"},
+  {id:9,name:"深圳市龙岗区第二人民医院紫悦山社区健康服务站",code:"H44030702047",level:"未定级",type:"社区卫生服务中心"},
+  {id:10,name:"深圳市龙岗区第二人民医院翠湖社区健康服务中心",code:"H44030702065",level:"未定级",type:"社区卫生服务中心"},
+  {id:11,name:"深圳市龙岗区第二人民医院龙珠社区健康服务站",code:"H44030702073",level:"未定级",type:"社区卫生服务中心"},
+  {id:12,name:"深圳市龙岗区人民医院中央悦城社区健康服务站",code:"H44030702142",level:"未定级",type:"社区卫生服务站"},
+  {id:13,name:"北京中医药大学深圳医院（龙岗）颐安都会社区健康服务站",code:"H44030702270",level:"未定级",type:"社区卫生服务中心"},
+  {id:14,name:"深圳市龙岗区第二人民医院四季花城社区健康服务站",code:"H44030702059",level:"未定级",type:"社区卫生服务中心"},
+  {id:15,name:"深圳周小儿中医馆",code:"H44030700306",level:"未定级",type:"中医门诊部"},
+  {id:16,name:"深圳市龙岗区第二人民医院可园社区健康服务站",code:"H44030702058",level:"未定级",type:"社区卫生服务站"},
+  {id:17,name:"北京中医药大学深圳医院（龙岗）深圳信息职业技术大学社区健康服务站",code:"H44030702260",level:"未定级",type:"社区卫生服务中心"},
+  {id:18,name:"深圳市龙岗区人民医院中心城社区健康服务站",code:"H44030702268",level:"未定级",type:"社区卫生服务站"},
+  {id:19,name:"深圳市龙岗中心医院龙新社区健康服务站",code:"H44030702118",level:"未定级",type:"社区卫生服务站"},
+  {id:20,name:"深圳市龙岗中心医院龙东社区健康服务站",code:"H44030702119",level:"未定级",type:"社区卫生服务站"},
+  {id:21,name:"深圳市龙岗区第二人民医院中航华府社区健康服务站",code:"H44030704684",level:"未定级",type:"社区卫生服务站"},
+  {id:22,name:"深圳市龙岗区第二人民医院尚水天成社区健康服务站",code:"H44030702072",level:"未定级",type:"社区卫生服务站"},
+  {id:23,name:"深圳市龙岗区第七人民医院",code:"H44030700026",level:"一级",type:"综合医院"},
+  {id:24,name:"深圳市龙岗区第三人民医院安良社区健康服务站",code:"H44030702026",level:"未定级",type:"社区卫生服务中心"},
+  {id:25,name:"深圳市龙岗区第七人民医院简竹护理院",code:"H44030702235",level:"未定级",type:"护理院"},
+  {id:26,name:"深圳华侨医院上木古社区健康服务站",code:"H44030702507",level:"未定级",type:"社区卫生服务站"},
+  {id:27,name:"深圳市龙岗区第四人民医院尚峰社区健康服务站",code:"H44030702038",level:"未定级",type:"社区卫生服务站"},
+  {id:28,name:"深圳仁安医院",code:"H44030700767",level:"一级",type:"综合医院"},
+  {id:29,name:"深圳市龙岗中心医院同乐社区健康服务中心",code:"H44030702131",level:"未定级",type:"社区卫生服务中心"},
+  {id:30,name:"深圳市龙岗中心医院龙岗社区健康服务站",code:"H44030702121",level:"未定级",type:"社区卫生服务站"},
+  {id:31,name:"深圳市龙岗区第四人民医院丹竹头社区健康服务站",code:"H44030702036",level:"未定级",type:"社区卫生服务中心"},
+  {id:32,name:"深圳市龙岗区第四人民医院下李朗社区健康服务站",code:"H44030702043",level:"未定级",type:"社区卫生服务站"},
+  {id:33,name:"深圳市龙岗中心医院同德社区健康服务站",code:"H44030702116",level:"未定级",type:"社区卫生服务站"},
+  {id:34,name:"深圳市龙岗中心医院盛平社区健康服务站",code:"H44030702129",level:"未定级",type:"社区卫生服务站"},
+  {id:35,name:"深圳市龙岗区第七人民医院龙丹社区健康服务站",code:"H44030702229",level:"未定级",type:"社区卫生服务中心"},
+  {id:36,name:"深圳市龙岗区第五人民医院金御雅园社区健康服务站",code:"H44030705213",level:"未定级",type:"社区卫生服务站"},
+  {id:37,name:"深圳市龙岗区第五人民医院禾花社区健康服务中心",code:"H44030702236",level:"未定级",type:"社区卫生服务中心"},
+  {id:38,name:"深圳坂田医院水斗坑社区健康服务站",code:"H44030702227",level:"未定级",type:"社区卫生服务站"},
+  {id:39,name:"北京中医药大学深圳医院（龙岗）金地龙城社区健康服务中心",code:"H44030702489",level:"未定级",type:"社区卫生服务中心"},
+  {id:40,name:"北京中医药大学深圳医院（龙岗）老干部活动中心社区健康服务站",code:"H44030703050",level:"未定级",type:"社区卫生服务站"},
+  {id:41,name:"深圳市龙岗中心医院区公安分局社区健康服务站",code:"H44030704016",level:"未定级",type:"社区卫生服务站"},
+  {id:42,name:"深圳市龙岗区第五人民医院融湖社区健康服务中心",code:"H44030702242",level:"未定级",type:"社区卫生服务中心"},
+  {id:43,name:"深圳市龙岗区第六人民医院年丰社区健康服务站",code:"H44030702663",level:"未定级",type:"社区卫生服务站"},
+  {id:44,name:"深圳市龙岗区人民医院院部社区健康服务站",code:"H44030703110",level:"未定级",type:"社区卫生服务站"},
+  {id:45,name:"深圳市龙岗区第二人民医院甘坑社区健康服务站",code:"H44030702056",level:"未定级",type:"社区卫生服务中心"},
+  {id:46,name:"深圳市龙岗区第七人民医院公园里社区健康服务站",code:"H44030703089",level:"未定级",type:"社区卫生服务站"},
+  {id:47,name:"深圳市龙岗区第二人民医院国展社区健康服务站",code:"H44030702272",level:"未定级",type:"社区卫生服务站"},
+  {id:48,name:"深圳市龙岗区第六人民医院宜城风景社区健康服务站",code:"H44030702671",level:"未定级",type:"社区卫生服务中心"},
+  {id:49,name:"深圳四时中医（综合）诊所",code:"H44030702931",level:"未定级",type:"中医诊所"},
+  {id:50,name:"深圳市龙岗区第六人民医院院部社区健康服务站",code:"H44030703306",level:"未定级",type:"社区卫生服务站"},
+  {id:51,name:"深圳市龙岗区第六人民医院六联晨曦社区健康服务中心",code:"H44030702593",level:"未定级",type:"社区卫生服务中心"},
+  {id:52,name:"深圳市龙岗区第二人民医院佳华领汇社区健康服务站",code:"H44030702070",level:"未定级",type:"社区卫生服务中心"},
+  {id:53,name:"深圳市龙岗区第八人民医院阳光橡树园社区健康服务站",code:"H44030704626",level:"未定级",type:"社区卫生服务站"},
+  {id:54,name:"深圳市龙岗区人民医院龙禧社区健康服务站",code:"H44030702274",level:"未定级",type:"社区卫生服务站"},
+  {id:55,name:"深圳市龙岗区第三人民医院信义御城社区健康服务站",code:"H44030702628",level:"未定级",type:"社区卫生服务中心"},
+  {id:56,name:"深圳市龙岗区第三人民医院华侨新村社区健康服务站",code:"H44030702024",level:"未定级",type:"社区卫生服务站"},
+  {id:57,name:"深圳市龙岗中心医院爱联社区健康服务站",code:"H44030702110",level:"未定级",type:"社区卫生服务站"},
+  {id:58,name:"深圳市龙岗区第三人民医院保安社区健康服务站",code:"H44030702028",level:"未定级",type:"社区卫生服务站"},
+  {id:59,name:"深圳市龙岗区第五人民医院茗萃园社区健康服务站",code:"H44030702249",level:"未定级",type:"社区卫生服务中心"},
+  {id:60,name:"深圳市龙岗中心医院远洋新干线社区健康服务站",code:"H44030703069",level:"未定级",type:"社区卫生服务站"},
+  {id:61,name:"深圳市龙岗区第七人民医院沙湾社区健康服务站",code:"H44030702243",level:"未定级",type:"社区卫生服务站"},
+  {id:62,name:"深圳市龙岗区第三人民医院天颂雅苑社区健康服务站",code:"H44030702044",level:"未定级",type:"社区卫生服务站"},
+  {id:63,name:"深圳市龙岗区第二人民医院大发埔社区健康服务站",code:"H44030702067",level:"未定级",type:"社区卫生服务中心"},
+  {id:64,name:"深圳市龙岗区第七人民医院丹平社区健康服务站",code:"H44030702255",level:"未定级",type:"社区卫生服务站"},
+  {id:65,name:"深圳市龙岗中心医院颐翠名庭社区健康服务站",code:"H44030704691",level:"未定级",type:"社区卫生服务站"},
+  {id:66,name:"深圳市龙岗区第二人民医院粤宝社区健康服务站",code:"H44030702053",level:"未定级",type:"社区卫生服务中心"},
+  {id:67,name:"深圳市龙岗区第二人民医院文景社区健康服务中心",code:"H44030702069",level:"未定级",type:"社区卫生服务中心"},
+  {id:68,name:"北京中医药大学深圳医院（龙岗）区人民政府社区健康服务站",code:"H44030703048",level:"未定级",type:"社区卫生服务站"},
+  {id:69,name:"深圳宝兴医院坳背社区健康服务站",code:"H44030700069",level:"未定级",type:"社区卫生服务站"},
+  {id:70,name:"深圳市龙岗区第六人民医院中心社区健康服务站",code:"H44030702601",level:"未定级",type:"社区卫生服务中心"},
+  {id:71,name:"深圳市龙岗区第四人民医院桂芳园社区健康服务站",code:"H44030702039",level:"未定级",type:"社区卫生服务中心"},
+  {id:72,name:"深圳市龙岗区第二人民医院万致社区健康服务站",code:"H44030704685",level:"未定级",type:"社区卫生服务站"},
+  {id:73,name:"深圳市龙岗区第二人民医院光华社区健康服务站",code:"H44030702066",level:"未定级",type:"社区卫生服务中心"},
+  {id:74,name:"深圳好誉德口腔诊所",code:"H44030700043",level:"未定级",type:"口腔诊所"},
+  {id:75,name:"深圳市龙岗区第二人民医院德兴社区健康服务站",code:"H44030702046",level:"未定级",type:"社区卫生服务中心"},
+  {id:76,name:"深圳市龙岗区第四人民医院康乐社区健康服务中心",code:"H44030702030",level:"未定级",type:"社区卫生服务中心"},
+  {id:77,name:"深圳市龙岗区第二人民医院万科城社区健康服务中心",code:"H44030702061",level:"未定级",type:"社区卫生服务中心"},
+  {id:78,name:"深圳市龙岗区第三人民医院四联社区健康服务站",code:"H44030702042",level:"未定级",type:"社区卫生服务站"},
+  {id:79,name:"深圳市龙岗中心医院愉园社区健康服务站",code:"H44030702130",level:"未定级",type:"社区卫生服务站"},
+  {id:80,name:"北京中医药大学深圳医院（龙岗）中医门诊部",code:"H44030703584",level:"未定级",type:"中医门诊部"},
+  {id:81,name:"深圳市龙岗区人民医院鸿威社区健康服务站",code:"H44030702286",level:"未定级",type:"社区卫生服务中心"},
+  {id:82,name:"深圳市龙岗区第六人民医院熙珑山社区健康服务站",code:"H44030704501",level:"未定级",type:"社区卫生服务站"},
+  {id:83,name:"深圳市龙岗区第二人民医院中海怡翠社区健康服务站",code:"H44030702052",level:"未定级",type:"社区卫生服务站"},
+  {id:84,name:"深圳市龙岗区人民医院尚景社区健康服务站",code:"H44030702144",level:"未定级",type:"社区卫生服务站"},
+  {id:85,name:"深圳乐生血液透析中心",code:"H44030702287",level:"未定级",type:"其他"},
+  {id:86,name:"深圳市龙岗区第四人民医院院部社区健康服务站",code:"H44030703311",level:"未定级",type:"社区卫生服务站"},
+  {id:87,name:"北京中医药大学深圳医院（龙岗）院部社区健康服务站",code:"H44030703051",level:"未定级",type:"社区卫生服务站"},
+  {id:88,name:"深圳市龙岗区第八人民医院院部社区健康服务站",code:"H44030703716",level:"未定级",type:"社区卫生服务站"},
+  {id:89,name:"深圳市龙岗中心医院南约社区健康服务中心",code:"H44030702123",level:"未定级",type:"社区卫生服务中心"},
+  {id:90,name:"北京中医药大学深圳医院（龙岗）深圳北理莫斯科大学社区健康服务站",code:"H44030702263",level:"未定级",type:"社区卫生服务站"},
+  {id:91,name:"深圳市龙岗中心医院嶂背社区健康服务中心",code:"H44030702120",level:"未定级",type:"社区卫生服务中心"},
+  {id:92,name:"深圳市龙岗区第五人民医院凤凰社区健康服务站",code:"H44030702225",level:"未定级",type:"社区卫生服务中心"},
+  {id:93,name:"深圳市龙岗区第二人民医院万科第五园社区健康服务站",code:"H44030702127",level:"未定级",type:"社区卫生服务中心"},
+  {id:94,name:"深圳市龙岗区第八人民医院龙园大观社区医院",code:"H44030705205",level:"未定级",type:"社区卫生服务中心"},
+  {id:95,name:"深圳宝兴医院宝迪社区健康服务站",code:"H44030700070",level:"未定级",type:"社区卫生服务站"},
+  {id:96,name:"深圳市龙岗区第五人民医院力昌社区健康服务中心",code:"H44030702240",level:"未定级",type:"社区卫生服务中心"},
+  {id:97,name:"深圳市龙岗区第七人民医院樟树布社区健康服务站",code:"H44030702219",level:"未定级",type:"社区卫生服务站"},
+  {id:98,name:"深圳市龙岗区第三人民医院怡锦社区健康服务站",code:"H44030702040",level:"未定级",type:"社区卫生服务站"},
+  {id:99,name:"深圳市龙岗区第四人民医院上李朗社区健康服务站",code:"H44030702025",level:"未定级",type:"社区卫生服务站"},
+  {id:100,name:"深圳市龙岗区第二人民医院御珑豪园社区健康服务站",code:"H44030702045",level:"未定级",type:"社区卫生服务站"},
+  {id:101,name:"深圳市龙岗区第五人民医院中科谷社区健康服务站",code:"H44030704003",level:"未定级",type:"社区卫生服务站"},
+  {id:102,name:"深圳市龙岗区第二人民医院碧桂园阳光苑社区健康服务站",code:"H44030703821",level:"未定级",type:"社区卫生服务站"},
+  {id:103,name:"深圳市龙岗区人民医院学府道社区健康服务站",code:"H44030702282",level:"未定级",type:"社区卫生服务站"},
+  {id:104,name:"深圳市龙岗中心医院龙西社区健康服务中心",code:"H44030702108",level:"未定级",type:"社区卫生服务中心"},
+  {id:105,name:"深圳市龙岗区第六人民医院吉祥悦府社区健康服务中心",code:"H44030704696",level:"未定级",type:"社区卫生服务中心"},
+  {id:106,name:"深圳市龙岗区第三人民医院院部社区健康服务站",code:"H44030703130",level:"未定级",type:"社区卫生服务站"},
+  {id:107,name:"深圳市龙岗区第二人民医院君御山居社区健康服务站",code:"H44030704683",level:"未定级",type:"社区卫生服务站"},
+  {id:108,name:"深圳坂田医院六区社区健康服务站",code:"H44030702247",level:"未定级",type:"社区卫生服务站"},
+  {id:109,name:"深圳市龙岗区第二人民医院光雅园社区健康服务站",code:"H44030704956",level:"未定级",type:"社区卫生服务站"},
+  {id:110,name:"深圳市龙岗区第二人民医院麓城社区健康服务站",code:"H44030702057",level:"未定级",type:"社区卫生服务站"},
+  {id:111,name:"深圳市龙岗区人民医院公园大地社区健康服务站",code:"H44030702292",level:"未定级",type:"社区卫生服务中心"},
+  {id:112,name:"深圳市龙岗区第三人民医院东城中心花园社区健康服务站",code:"H44030702033",level:"未定级",type:"社区卫生服务站"},
+  {id:113,name:"深圳宝兴医院排榜社区健康服务站",code:"H44030700071",level:"未定级",type:"社区卫生服务站"},
+  {id:114,name:"深圳市龙岗区第二人民医院悦峰社区健康服务站",code:"H44030702289",level:"未定级",type:"社区卫生服务中心"},
+  {id:115,name:"深圳市龙岗中心医院建新社区健康服务中心",code:"H44030702117",level:"未定级",type:"社区卫生服务中心"},
+  {id:116,name:"深圳平湖泰和医院",code:"H44030704139",level:"一级",type:"综合医院"},
+  {id:117,name:"深圳市龙岗区第七人民医院新洲社区健康服务站",code:"H44030702228",level:"未定级",type:"社区卫生服务站"},
+  {id:118,name:"深圳罗岗医院",code:"H44030700138",level:"一级",type:"综合医院"},
+  {id:119,name:"深圳市龙岗中心医院同心社区健康服务中心",code:"H44030702107",level:"未定级",type:"社区卫生服务中心"},
+  {id:120,name:"深圳坂田医院五和社区健康服务站",code:"H44030702241",level:"未定级",type:"社区卫生服务站"},
+  {id:121,name:"深圳市龙岗区第二人民医院长龙社区健康服务站",code:"H44030702545",level:"未定级",type:"社区卫生服务站"},
+  {id:122,name:"深圳市龙岗区第二人民医院荔景御园社区健康服务站",code:"H44030703818",level:"未定级",type:"社区卫生服务站"},
+  {id:123,name:"深圳市龙岗区第二人民医院茂业社区健康服务站",code:"H44030702062",level:"未定级",type:"社区卫生服务站"},
+  {id:124,name:"深圳坂田医院",code:"H44030700143",level:"一级",type:"综合医院"},
+  {id:125,name:"深圳市龙岗区第二人民医院城市广场社区健康服务中心",code:"H44030702221",level:"未定级",type:"社区卫生服务中心"},
+  {id:126,name:"深圳市龙岗区第五人民医院新木社区健康服务站",code:"H44030702244",level:"未定级",type:"社区卫生服务中心"},
+  {id:127,name:"深圳市龙岗区第二人民医院长坑社区健康服务中心",code:"H44030702054",level:"未定级",type:"社区卫生服务中心"},
+  {id:128,name:"深圳市龙岗中心医院院部社区健康服务站",code:"H44030703070",level:"未定级",type:"社区卫生服务站"},
+  {id:129,name:"深圳市龙岗中心医院中骏蓝湾社区健康服务中心",code:"H44030702124",level:"未定级",type:"社区卫生服务中心"},
+  {id:130,name:"深圳市龙岗中心医院新生社区健康服务中心",code:"H44030702109",level:"未定级",type:"社区卫生服务中心"},
+  {id:131,name:"深圳市龙岗区第五人民医院天鹅湖畔社区健康服务站",code:"H44030704530",level:"未定级",type:"社区卫生服务站"},
+  {id:132,name:"深圳市龙岗中心医院海航城社区健康服务中心",code:"H44030703254",level:"未定级",type:"社区卫生服务中心"},
+  {id:133,name:"深圳市龙岗区第三人民医院银信社区健康服务站",code:"H44030702034",level:"未定级",type:"社区卫生服务站"},
+  {id:134,name:"深圳市龙岗区妇幼保健院院部社区健康服务站",code:"H44030703212",level:"未定级",type:"社区卫生服务站"},
+  {id:135,name:"深圳市龙岗区第六人民医院丁山河畔社区健康服务中心",code:"H44030704654",level:"未定级",type:"社区卫生服务中心"},
+  {id:136,name:"深圳市龙岗区人民医院天安云谷社区健康服务站",code:"H44030703077",level:"未定级",type:"社区卫生服务站"},
+  {id:137,name:"深圳市龙岗区第四人民医院南岭社区健康服务中心",code:"H44030702035",level:"未定级",type:"社区卫生服务中心"},
+  {id:138,name:"深圳市龙岗区人民医院清林半山社区健康服务站",code:"H44030705145",level:"未定级",type:"社区卫生服务站"},
+  {id:139,name:"深圳市龙岗区第二人民医院儒骏社区健康服务站",code:"H44030703561",level:"未定级",type:"社区卫生服务中心"},
+  {id:140,name:"深圳市龙岗中心医院黄阁翠苑社区健康服务站",code:"H44030702103",level:"未定级",type:"社区卫生服务站"},
+  {id:141,name:"深圳市龙岗中心医院峦山谷社区健康服务站",code:"H44030702114",level:"未定级",type:"社区卫生服务站"},
+  {id:142,name:"深圳市龙岗区第二人民医院龙园意境社区健康服务站",code:"H44030702064",level:"未定级",type:"社区卫生服务中心"},
+  {id:143,name:"深圳市龙岗区第二人民医院罗岗社区健康服务站",code:"H44030702050",level:"未定级",type:"社区卫生服务中心"},
+  {id:144,name:"深圳市龙岗区第五人民医院熙璟城社区健康服务中心",code:"H44030703053",level:"未定级",type:"社区卫生服务站"},
+  {id:145,name:"深圳市龙岗区第六人民医院怡心社区健康服务站",code:"H44030702641",level:"未定级",type:"社区卫生服务中心"},
+  {id:146,name:"深圳市龙岗中心医院河岸轩社区健康服务站",code:"H44030703679",level:"未定级",type:"社区卫生服务站"},
+  {id:147,name:"深圳市龙岗中心医院悦龙华府社区健康服务站",code:"H44030702106",level:"未定级",type:"社区卫生服务站"},
+  {id:148,name:"深圳市龙岗区第四人民医院百门前社区健康服务站",code:"H44030702029",level:"未定级",type:"社区卫生服务站"},
+  {id:149,name:"深圳市龙岗区第二人民医院院部社区健康服务站",code:"H44030703096",level:"未定级",type:"社区卫生服务站"},
+  {id:150,name:"深圳市龙岗区人民医院御府名筑社区健康服务站",code:"H44030702275",level:"未定级",type:"社区卫生服务站"},
+  {id:151,name:"深圳市龙岗区第二人民医院东方半岛社区健康服务站",code:"H44030702063",level:"未定级",type:"社区卫生服务站"},
+  {id:152,name:"深圳市龙岗中心医院中粮祥云社区健康服务站",code:"H44030704373",level:"未定级",type:"社区卫生服务站"},
+  {id:153,name:"深圳市龙岗区第七人民医院沙塘布社区健康服务中心",code:"H44030702256",level:"未定级",type:"社区卫生服务中心"},
+  {id:154,name:"深圳市龙岗区人民医院吉祥里社区健康站",code:"H44030703361",level:"未定级",type:"社区卫生服务中心"},
+  {id:155,name:"深圳市龙岗区第八人民医院中广核工程大厦社区健康服务站",code:"H44030705107",level:"未定级",type:"社区卫生服务站"},
+  {id:156,name:"深圳市龙岗区人民医院龙平紫园社区健康服务站",code:"H44030703943",level:"未定级",type:"社区卫生服务站"},
+  {id:157,name:"深圳市龙岗区第二人民医院南坑社区健康服务站",code:"H44030702060",level:"未定级",type:"社区卫生服务中心"},
+  {id:158,name:"深圳市龙岗区第五人民医院白坭坑平医社区健康服务站",code:"H44030702226",level:"未定级",type:"社区卫生服务中心"},
+  {id:159,name:"深圳华侨医院白泥坑社区健康服务站",code:"H44030702515",level:"未定级",type:"社区卫生服务站"},
+  {id:160,name:"深圳市龙岗区人民医院麓园社区健康服务站",code:"H44030702280",level:"未定级",type:"社区卫生服务站"},
+  {id:161,name:"深圳市龙岗区第三人民医院六约社区健康服务中心",code:"H44030702214",level:"未定级",type:"社区卫生服务中心"},
+  {id:162,name:"深圳市龙岗区人民医院香港中文大学（深圳）社区健康服务站",code:"H44030702277",level:"未定级",type:"社区卫生服务站"},
+  {id:163,name:"深圳市龙岗中心医院南联社区健康服务中心",code:"H44030702122",level:"未定级",type:"社区卫生服务中心"},
+  {id:164,name:"北京中医药大学深圳医院（龙岗）海关大厦社区健康服务站",code:"H44030703049",level:"未定级",type:"社区卫生服务站"},
+  {id:165,name:"深圳市龙岗中心医院远洋新天地社区健康服务站",code:"H44030703680",level:"未定级",type:"社区卫生服务站"},
+  {id:166,name:"北京中医药大学深圳医院（龙岗）保利上城社区健康服务中心",code:"H44030702237",level:"未定级",type:"社区卫生服务中心"},
+  {id:167,name:"深圳市龙岗中心医院峦山美地社区健康服务站",code:"H44030702115",level:"未定级",type:"社区卫生服务站"},
+  {id:168,name:"深圳市龙岗区第八人民医院京基御景半山社区健康服务站",code:"H44030704630",level:"未定级",type:"社区卫生服务站"},
+  {id:169,name:"深圳市康迪医院管理有限公司康迪门诊部",code:"H44030702074",level:"未定级",type:"综合门诊部"},
+  {id:170,name:"深圳市龙岗区第五人民医院融悦山居社区健康服务站",code:"H44030703586",level:"未定级",type:"社区卫生服务中心"},
+  {id:171,name:"深圳宏济医院",code:"H44030703961",level:"一级",type:"综合医院"},
+  {id:172,name:"深圳市龙岗区第三人民医院西坑社区健康服务站",code:"H44030702027",level:"未定级",type:"社区卫生服务中心"},
+  {id:173,name:"深圳市龙岗区第二人民医院三联社区健康服务中心",code:"H44030702048",level:"未定级",type:"社区卫生服务中心"},
+  {id:174,name:"深圳上善堂诊所",code:"H44030700029",level:"未定级",type:"普通诊所"},
+  {id:175,name:"深圳雪象医院",code:"H44030700019",level:"一级",type:"综合医院"},
+  {id:176,name:"深圳市龙岗区第二人民医院大芬社区健康服务站",code:"H44030702049",level:"未定级",type:"社区卫生服务站"},
+  {id:177,name:"深圳市龙岗区第五人民医院院部社区健康服务站",code:"H44030703052",level:"未定级",type:"社区卫生服务站"},
+  {id:178,name:"深圳市龙岗中心医院新霖荟邑社区健康服务站",code:"H44030704640",level:"未定级",type:"社区卫生服务站"},
+  {id:179,name:"深圳市龙岗区第四人民医院龙山社区健康服务站",code:"H44030702032",level:"未定级",type:"社区卫生服务站"},
+  {id:180,name:"深圳华侨医院良安田社区健康服务站",code:"H44030702526",level:"未定级",type:"社区卫生服务站"},
+  {id:181,name:"深圳市龙岗区第二人民医院上品雅园社区健康服务站",code:"H44030702071",level:"未定级",type:"社区卫生服务中心"},
+  {id:182,name:"深圳市龙岗区第三人民医院乐城社区健康服务中心",code:"H44030702213",level:"未定级",type:"社区卫生服务中心"},
+  {id:183,name:"深圳市龙岗区第二人民医院新都汇社区健康服务站",code:"H44030702055",level:"未定级",type:"社区卫生服务站"},
+  {id:184,name:"北京中医药大学深圳医院（龙岗）城市职业学院社区健康服务站",code:"H44030702273",level:"未定级",type:"社区卫生服务中心"},
+  {id:185,name:"深圳市龙岗区人民医院悦澜山社区健康服务站",code:"H44030703076",level:"未定级",type:"社区卫生服务站"},
+  {id:186,name:"深圳市龙岗区第二人民医院岗头社区健康服务中心",code:"H44030702068",level:"未定级",type:"社区卫生服务中心"},
+  {id:187,name:"深圳市龙岗区第七人民医院吉厦新村社区健康服务站",code:"H44030702220",level:"未定级",type:"社区卫生服务站"},
+  {id:188,name:"深圳市龙岗区人民医院翰邻城社区健康服务中心",code:"H44030702140",level:"未定级",type:"社区卫生服务中心"},
+  {id:189,name:"深圳市龙岗区第六人民医院四方埔永康社区健康服务站",code:"H44030702690",level:"未定级",type:"社区卫生服务中心"},
+  {id:190,name:"香港大学深圳医院华为荔枝苑社区健康服务中心",code:"H44030702747",level:"未定级",type:"社区卫生服务中心"},
+  {id:191,name:"深圳市龙岗区人民医院万科千林山居社区健康服务站",code:"H44030702271",level:"未定级",type:"社区卫生服务站"},
+  {id:192,name:"深圳市龙岗区人民医院龙翔社区健康服务站",code:"H44030702269",level:"未定级",type:"社区卫生服务中心"},
+  {id:193,name:"深圳华侨医院辅城坳工业区社区健康服务站",code:"H44030702528",level:"未定级",type:"社区卫生服务站"},
+  {id:194,name:"北京中医药大学深圳医院（龙岗）京基御景社区健康服务站",code:"H44030702248",level:"未定级",type:"社区卫生服务中心"},
+  {id:195,name:"深圳坂田医院马安堂社区健康服务站",code:"H44030702252",level:"未定级",type:"社区卫生服务站"},
+  {id:196,name:"深圳市龙岗区第六人民医院坪馨苑社区健康服务站",code:"H44030702653",level:"未定级",type:"社区卫生服务站"}
+];
+
+// ===== Type → Color Mapping =====
+const typeColorMap = {
+  '综合医院': 'var(--color-hospital)',
+  '社区卫生服务中心': 'var(--color-center)',
+  '社区卫生服务站': 'var(--color-station)',
+  '综合门诊部': 'var(--color-clinic)',
+  '中医门诊部': 'var(--color-tcm)',
+  '中医诊所': 'var(--color-tcm)',
+  '护理院': 'var(--color-nursing)',
+  '口腔诊所': 'var(--color-dental)',
+  '普通诊所': 'var(--color-other)',
+  '其他': 'var(--color-other)'
+};
+
+const typeRawColorMap = {
+  '综合医院': '#f87171',
+  '社区卫生服务中心': '#60a5fa',
+  '社区卫生服务站': '#34d399',
+  '综合门诊部': '#fbbf24',
+  '中医门诊部': '#a78bfa',
+  '中医诊所': '#a78bfa',
+  '护理院': '#22d3ee',
+  '口腔诊所': '#f472b6',
+  '普通诊所': '#94a3b8',
+  '其他': '#94a3b8'
+};
+
+// ===== State =====
+let AMap = null;
+let map = null;
+let markers = [];
+let infoWindow = null;
+let activeFilters = new Set();
+let searchQuery = '';
+const geocodeCache = {};
+const CACHE_KEY = 'longgang_hospital_geocache_v2';
+
+// ===== Load cache from localStorage =====
+function loadCache() {
+  try {
+    const cached = localStorage.getItem(CACHE_KEY);
+    if (cached) {
+      const data = JSON.parse(cached);
+      Object.assign(geocodeCache, data);
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function saveCache() {
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(geocodeCache));
+  } catch (e) { /* ignore */ }
+}
+
+// ===== Check for saved keys =====
+function checkSavedKeys() {
+  const savedKey = localStorage.getItem('amap_key');
+  const savedSecret = localStorage.getItem('amap_secret');
+  if (savedKey && savedSecret) {
+    document.getElementById('inputKey').value = savedKey;
+    document.getElementById('inputSecret').value = savedSecret;
+    startApp();
+    return true;
+  }
+  return false;
+}
+
+// ===== Start App =====
+function startApp() {
+  const key = document.getElementById('inputKey').value.trim();
+  const secret = document.getElementById('inputSecret').value.trim();
+
+  if (!key || !secret) {
+    alert('请填写 Key 和安全密钥');
+    return;
+  }
+
+  localStorage.setItem('amap_key', key);
+  localStorage.setItem('amap_secret', secret);
+
+  document.getElementById('setupModal').classList.add('hidden');
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+
+  window._AMapSecurityConfig = { securityJsCode: secret };
+
+  AMapLoader.load({
+    key: key,
+    version: '2.0',
+    plugins: ['AMap.PlaceSearch', 'AMap.InfoWindow']
+  }).then((_AMap) => {
+    AMap = _AMap;
+    initMap();
+    initUI();
+    geocodeAll();
+  }).catch(err => {
+    console.error('AMap load error:', err);
+    alert('地图加载失败，请检查 Key 是否正确。\n错误: ' + err.message);
+    document.getElementById('setupModal').classList.remove('hidden');
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    localStorage.removeItem('amap_key');
+    localStorage.removeItem('amap_secret');
+  });
+}
+
+// ===== Init Map =====
+function initMap() {
+  map = new AMap.Map('map', {
+    zoom: 12,
+    center: [114.25, 22.72],
+    mapStyle: 'amap://styles/darkblue',
+    viewMode: '2D'
+  });
+
+  infoWindow = new AMap.InfoWindow({
+    isCustom: true,
+    offset: new AMap.Pixel(0, -22),
+    autoMove: true
+  });
+}
+
+// ===== Init UI =====
+function initUI() {
+  // Build filter chips
+  const typeCounts = {};
+  hospitals.forEach(h => {
+    typeCounts[h.type] = (typeCounts[h.type] || 0) + 1;
+  });
+
+  document.getElementById('statTypes').textContent = Object.keys(typeCounts).length;
+
+  const chipsEl = document.getElementById('filterChips');
+  const sorted = Object.entries(typeCounts).sort((a, b) => b[1] - a[1]);
+
+  sorted.forEach(([type, count]) => {
+    const chip = document.createElement('div');
+    chip.className = 'filter-chip active';
+    chip.style.setProperty('--chip-color', typeRawColorMap[type] || '#94a3b8');
+    chip.innerHTML = `<span class="chip-dot"></span>${type}<span class="chip-count">${count}</span>`;
+    chip.dataset.type = type;
+    chip.addEventListener('click', () => toggleFilter(chip, type));
+    chipsEl.appendChild(chip);
+    activeFilters.add(type);
+  });
+
+  // Search input
+  document.getElementById('searchInput').addEventListener('input', (e) => {
+    searchQuery = e.target.value.trim().toLowerCase();
+    renderList();
+    updateMarkerVisibility();
+  });
+
+  renderList();
+}
+
+function toggleFilter(chip, type) {
+  if (activeFilters.has(type)) {
+    activeFilters.delete(type);
+    chip.classList.remove('active');
+  } else {
+    activeFilters.add(type);
+    chip.classList.add('active');
+  }
+  renderList();
+  updateMarkerVisibility();
+}
+
+// ===== Render List =====
+function renderList() {
+  const listEl = document.getElementById('listSection');
+  const filtered = hospitals.filter(h => {
+    const matchType = activeFilters.has(h.type);
+    const matchSearch = !searchQuery ||
+      h.name.toLowerCase().includes(searchQuery) ||
+      h.code.toLowerCase().includes(searchQuery);
+    return matchType && matchSearch;
+  });
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = '<div class="list-empty">没有匹配的机构</div>';
+    return;
+  }
+
+  listEl.innerHTML = filtered.map((h, i) => {
+    const color = typeRawColorMap[h.type] || '#94a3b8';
+    const located = geocodeCache[h.code];
+    return `<div class="list-item ${located ? '' : 'not-found'}" data-id="${h.id}"
+                 style="animation-delay:${Math.min(i * 0.02, 0.5)}s"
+                 onclick="focusHospital(${h.id})">
+      <div class="list-dot" style="background:${color}"></div>
+      <div class="list-info">
+        <div class="list-name" title="${h.name}">${h.name}</div>
+        <div class="list-meta">${h.code} · ${h.type}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ===== Marker Visibility =====
+function updateMarkerVisibility() {
+  markers.forEach(({ marker, hospital }) => {
+    const matchType = activeFilters.has(hospital.type);
+    const matchSearch = !searchQuery ||
+      hospital.name.toLowerCase().includes(searchQuery) ||
+      hospital.code.toLowerCase().includes(searchQuery);
+    if (matchType && matchSearch) {
+      marker.show();
+    } else {
+      marker.hide();
+    }
+  });
+}
+
+// ===== Focus Hospital =====
+function focusHospital(id) {
+  const h = hospitals.find(x => x.id === id);
+  if (!h) return;
+
+  const cached = geocodeCache[h.code];
+  if (!cached) return;
+
+  map.setZoomAndCenter(16, [cached.lng, cached.lat], false, 600);
+
+  const m = markers.find(x => x.hospital.id === id);
+  if (m) {
+    showInfoWindow(h, m.marker);
+  }
+
+  // Highlight in list
+  document.querySelectorAll('.list-item').forEach(el => el.classList.remove('active'));
+  const el = document.querySelector(`.list-item[data-id="${id}"]`);
+  if (el) {
+    el.classList.add('active');
+    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+// ===== Info Window =====
+function showInfoWindow(h, marker) {
+  const color = typeRawColorMap[h.type] || '#94a3b8';
+  const cached = geocodeCache[h.code];
+  const addr = cached && cached.address ? cached.address : '—';
+  const content = `<div class="info-card-wrapper"><div class="info-card" style="font-family:'PingFang SC','Microsoft YaHei',sans-serif;">
+    <button class="info-close" onclick="infoWindow.close()">✕</button>
+    <h3>${h.name}</h3>
+    <div class="info-row"><span>编号</span><span style="font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:0.02em">${h.code}</span></div>
+    <div class="info-row"><span>等级</span><span>${h.level}</span></div>
+    <div class="info-row"><span>地址</span><span style="max-width:200px;text-align:right">${addr}</span></div>
+    <div class="type-badge" style="background:${color}25;color:${color};border:1px solid ${color}55">${h.type}</div>
+  </div></div>`;
+
+  infoWindow.setContent(content);
+  infoWindow.open(map, marker.getPosition());
+}
+
+// ===== Geocode All Hospitals =====
+async function geocodeAll() {
+  loadCache();
+
+  const placeSearch = new AMap.PlaceSearch({
+    city: '深圳',
+    citylimit: true,
+    pageSize: 1
+  });
+
+  let located = 0;
+  const total = hospitals.length;
+
+  // Check cache first
+  hospitals.forEach(h => {
+    if (geocodeCache[h.code]) {
+      located++;
+      addMarker(h, geocodeCache[h.code]);
+    }
+  });
+
+  document.getElementById('statLocated').textContent = located;
+  document.getElementById('loadingBar').style.width = `${(located / total) * 100}%`;
+
+  const uncached = hospitals.filter(h => !geocodeCache[h.code]);
+
+  if (uncached.length === 0) {
+    finishLoading(located);
+    return;
+  }
+
+  // Geocode uncached in batches
+  const batchSize = 3;
+  const delay = 350;
+
+  for (let i = 0; i < uncached.length; i += batchSize) {
+    const batch = uncached.slice(i, i + batchSize);
+    const promises = batch.map(h => {
+      return new Promise(resolve => {
+        document.getElementById('loadingSub').textContent = h.name;
+        placeSearch.search(h.name, (status, result) => {
+          if (status === 'complete' && result.poiList && result.poiList.pois.length > 0) {
+            const poi = result.poiList.pois[0];
+            const loc = { lng: poi.location.lng, lat: poi.location.lat, address: poi.address || '' };
+            geocodeCache[h.code] = loc;
+            addMarker(h, loc);
+            located++;
+          }
+          resolve();
+        });
+      });
+    });
+
+    await Promise.all(promises);
+
+    document.getElementById('statLocated').textContent = located;
+    document.getElementById('loadingBar').style.width = `${((hospitals.length - uncached.length + i + batch.length) / total) * 100}%`;
+    document.getElementById('loadingText').textContent = `正在定位 ${Math.min(i + batchSize, uncached.length)}/${uncached.length} ...`;
+
+    if (i + batchSize < uncached.length) {
+      await new Promise(r => setTimeout(r, delay));
+    }
+  }
+
+  saveCache();
+  finishLoading(located);
+}
+
+function finishLoading(located) {
+  document.getElementById('statLocated').textContent = located;
+  document.getElementById('loadingBar').style.width = '100%';
+
+  setTimeout(() => {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    map.setFitView(null, false, [60, 60, 60, 60]);
+    renderList();
+  }, 500);
+}
+
+// ===== Add Marker =====
+function addMarker(hospital, loc) {
+  const color = typeRawColorMap[hospital.type] || '#94a3b8';
+  const isLarge = hospital.type === '综合医院';
+
+  const markerContent = document.createElement('div');
+  markerContent.className = `custom-marker ${isLarge ? 'large' : ''}`;
+  markerContent.style.background = color;
+
+  const marker = new AMap.Marker({
+    position: new AMap.LngLat(loc.lng, loc.lat),
+    content: markerContent,
+    anchor: 'center',
+    zIndex: isLarge ? 120 : 100
+  });
+
+  marker.on('click', () => {
+    showInfoWindow(hospital, marker);
+    // Highlight list item
+    document.querySelectorAll('.list-item').forEach(el => el.classList.remove('active'));
+    const el = document.querySelector(`.list-item[data-id="${hospital.id}"]`);
+    if (el) {
+      el.classList.add('active');
+      el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  });
+
+  map.add(marker);
+  markers.push({ marker, hospital });
+}
+
+// ===== Boot =====
+window.addEventListener('DOMContentLoaded', () => {
+  if (!checkSavedKeys()) {
+    // Show setup modal - already visible by default
+  }
+});
+</script>
+</body>
+</html>
